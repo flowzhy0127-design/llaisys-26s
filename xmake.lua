@@ -106,6 +106,7 @@ target("llaisys")
     set_languages("cxx17")
     set_warnings("all", "error")
     add_files("src/llaisys/*.cc")
+    add_files("src/models/*/*.cpp")
     set_installdir(".")
 
     
@@ -114,6 +115,8 @@ target("llaisys")
         print("Copying llaisys to python/llaisys/libllaisys/ ..")
         if is_plat("windows") then
             os.cp("bin/*.dll", "python/llaisys/libllaisys/")
+        elseif is_plat("mingw") then
+            os.cp(target:targetfile(), "python/llaisys/libllaisys/llaisys.dll")
         end
         if is_plat("linux") then
             os.cp("lib/*.so", "python/llaisys/libllaisys/")

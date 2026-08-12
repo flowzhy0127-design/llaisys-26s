@@ -164,27 +164,98 @@ void Tensor::debug() const {
 }
 
 bool Tensor::isContiguous() const {
-    TO_BE_IMPLEMENTED();
+    ptrdiff_t expected_stride = 1;
+    for (size_t i = _meta.shape.size(); i > 0; --i) {
+        const size_t dim = i - 1;
+        if (_meta.shape[dim] != 1 && _meta.strides[dim] != expected_stride) {
+            return false;
+        }
+        expected_stride *= static_cast<ptrdiff_t>(_meta.shape[dim]);
+    }
     return true;
 }
 
 tensor_t Tensor::permute(const std::vector<size_t> &order) const {
-    TO_BE_IMPLEMENTED();
-    return std::shared_ptr<Tensor>(new Tensor(_meta, _storage));
+    CHECK_ARGUMENT(order.size() == ndim(), "Permute order must contain one entry per dimension.");
+
+    TensorMeta meta{dtype(), std::vector<size_t>(ndim()), std::vector<ptrdiff_t>(ndim())};
+    std::vector<bool> used(ndim(), false);
+    for (size_t i = 0; i < ndim(); ++i) {
+        CHECK_ARGUMENT(order[i] < ndim(), "Permute dimension is out of range.");
+        CHECK_ARGUMENT(!used[order[i]], "Permute order contains duplicate dimensions.");
+        used[order[i]] = true;
+        meta.shape[i] = _meta.shape[order[i]];
+        meta.strides[i] = _meta.strides[order[i]];
+    }
+    return std::shared_ptr<Tensor>(new Tensor(std::move(meta), _storage, _offset));
 }
 
 tensor_t Tensor::view(const std::vector<size_t> &shape) const {
-    TO_BE_IMPLEMENTED();
-    return std::shared_ptr<Tensor>(new Tensor(_meta, _storage));
+    const size_t new_numel = std::accumulate(shape.begin(), shape.end(), size_t(1), std::multiplies<size_t>());
+    CHECK_ARGUMENT(new_numel == numel(), "View shape must preserve the number of elements.");
+
+    std::vector<ptrdiff_t> new_strides(shape.size(), 1);
+    if (numel() != 0 && !shape.empty()) {
+        ptrdiff_t view_dim = static_cast<ptrdiff_t>(shape.size()) - 1;
+        size_t chunk_numel = 1;
+        size_t view_numel = 1;
+        ptrdiff_t chunk_stride = ndim() == 0 ? 1 : _meta.strides.back();
+
+        for (size_t old_i = ndim(); old_i > 0; --old_i) {
+            const size_t old_dim = old_i - 1;
+            chunk_numel *= _meta.shape[old_dim];
+            const bool chunk_end = old_dim == 0
+                                   || (_meta.shape[old_dim - 1] != 1
+                                       && _meta.strides[old_dim - 1]
+                                              != static_cast<ptrdiff_t>(chunk_numel) * chunk_stride);
+            if (!chunk_end) {
+                continue;
+            }
+
+            while (view_dim >= 0
+                   && (view_numel < chunk_numel || shape[static_cast<size_t>(view_dim)] == 1)) {
+                new_strides[static_cast<size_t>(view_dim)] = static_cast<ptrdiff_t>(view_numel) * chunk_stride;
+                view_numel *= shape[static_cast<size_t>(view_dim)];
+                --view_dim;
+            }
+            CHECK_ARGUMENT(view_numel == chunk_numel, "View shape is incompatible with tensor strides.");
+
+            if (old_dim > 0) {
+                chunk_stride = _meta.strides[old_dim - 1];
+                chunk_numel = 1;
+                view_numel = 1;
+            }
+        }
+        CHECK_ARGUMENT(view_dim == -1, "View shape is incompatible with tensor strides.");
+    } else {
+        ptrdiff_t stride = 1;
+        for (size_t i = shape.size(); i > 0; --i) {
+            new_strides[i - 1] = stride;
+            stride *= static_cast<ptrdiff_t>(shape[i - 1]);
+        }
+    }
+
+    TensorMeta meta{dtype(), shape, std::move(new_strides)};
+    return std::shared_ptr<Tensor>(new Tensor(std::move(meta), _storage, _offset));
 }
 
 tensor_t Tensor::slice(size_t dim, size_t start, size_t end) const {
-    TO_BE_IMPLEMENTED();
-    return std::shared_ptr<Tensor>(new Tensor(_meta, _storage));
+    CHECK_ARGUMENT(dim < ndim(), "Slice dimension is out of range.");
+    CHECK_ARGUMENT(start <= end && end <= _meta.shape[dim], "Slice range is invalid.");
+
+    TensorMeta meta = _meta;
+    meta.shape[dim] = end - start;
+    const size_t byte_offset = start * static_cast<size_t>(_meta.strides[dim]) * elementSize();
+    return std::shared_ptr<Tensor>(new Tensor(std::move(meta), _storage, _offset + byte_offset));
 }
 
 void Tensor::load(const void *src_) {
-    TO_BE_IMPLEMENTED();
+    CHECK_ARGUMENT(src_ != nullptr || numel() == 0, "Tensor load source must not be null.");
+    CHECK_ARGUMENT(isContiguous(), "Tensor load requires a contiguous destination.");
+    core::context().setDevice(deviceType(), deviceId());
+    core::context().runtime().api()->memcpy_sync(
+        data(), src_, numel() * elementSize(),
+        deviceType() == LLAISYS_DEVICE_CPU ? LLAISYS_MEMCPY_H2H : LLAISYS_MEMCPY_H2D);
 }
 
 tensor_t Tensor::contiguous() const {
