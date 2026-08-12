@@ -164,6 +164,9 @@ void Tensor::debug() const {
 }
 
 bool Tensor::isContiguous() const {
+    if (numel() == 0) {
+        return true;
+    }
     ptrdiff_t expected_stride = 1;
     for (size_t i = _meta.shape.size(); i > 0; --i) {
         const size_t dim = i - 1;

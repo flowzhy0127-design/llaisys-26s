@@ -9,6 +9,37 @@
 
 LLAISYS (Let's Learn AI SYStem) is an educational project that aims to provide a platform for new and future AI engineers to learn how to build AI systems from scratch. LLAISYS consists of assignments that help students learn and build the basic modules, followed by a project stage in which qualified students contribute to the InfiniLM inference engine. LLAISYS uses C++ as primary programming language for system backend, and is compiled into shared libraries exposing C language APIs. Frontend codes are written in Python which calls these APIs to provide more convenient testing and interaction with other architectures such as PyTorch.
 
+### Completed CPU Assignment Implementation
+
+This fork implements Assignments #1 through #3 on the CPU backend. It includes
+tensor metadata operations, FP32/FP16/BF16 operators, streaming safetensors
+loading, Qwen2 inference, greedy generation, and a per-layer KV cache. CUDA and
+Assignment #4 are not implemented or claimed.
+
+- See [ASSIGNMENT_REPORT.md](ASSIGNMENT_REPORT.md) for the tested environment,
+  validation status, limitations, and measured performance.
+- See [ASSIGNMENT_WALKTHROUGH.md](ASSIGNMENT_WALKTHROUGH.md) for a Chinese
+  explanation of the implementation and learning path.
+
+The additional model correctness tests create a tiny local Qwen2 fixture and do
+not download model data:
+
+```bash
+python -m pytest test/test_assignment_edges.py test/test_qwen2.py -q
+```
+
+The real-model benchmark requires an existing local
+DeepSeek-R1-Distill-Qwen-1.5B snapshot and the optional benchmark dependency:
+
+```bash
+pip install "./python[benchmark]"
+python test/benchmark_qwen2.py \
+  --model /path/to/DeepSeek-R1-Distill-Qwen-1.5B \
+  --prompt "Who are you?" \
+  --max-new-tokens 128 \
+  --repeat 3
+```
+
 ### Project Structure Overview
 
 - `\include`: directory that contains of the header files which defines all the C APIs exposed by the shared library. (Functions declarations start with `__export`)

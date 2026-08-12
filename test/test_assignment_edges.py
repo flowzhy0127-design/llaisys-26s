@@ -20,6 +20,11 @@ def test_permuted_tensor_is_noncontiguous():
     assert not noncontiguous.is_contiguous()
 
 
+def test_permuted_empty_tensor_is_contiguous():
+    tensor = llaisys.Tensor((0, 3), dtype=llaisys_dtype("f32"))
+    assert tensor.permute(1, 0).is_contiguous()
+
+
 def test_linear_without_bias():
     inp, inp_backend = random_tensor((3, 4), "bf16", "cpu")
     weight, weight_backend = random_tensor((5, 4), "bf16", "cpu")
